@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: expiration-depl
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: expiration
+  template:
+    metadata:
+      labels:
+        app: expiration
+    spec:
+      initContainers:
+        - name: wait-for-nats
+          image: busybox:1.35
+          command: ['sh', '-c']
+          args:
+            - |
+              echo "Waiting for NATS to be ready..."
+              until nc -z nats-stan-srv 4222; do
+                echo "NATS not ready, waiting..."
+                sleep 2
+              done
+              echo "NATS is ready!"
+      containers:
+        - name: expiration
+          image: enigmacloud/tickethund-expiration
+          env:
+            - name: NATS_CLIENT_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NATS_URL
+              value: 'http://nats-stan-srv:4222'
+            - name: NATS_CLUSTER_ID
+              value: tickethund
+            - name: REDIS_HOST
+              value: expiration-redis-srv

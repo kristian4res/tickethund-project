@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nats-stan-depl
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nats-stan
+  template:
+    metadata: 
+      labels:
+        app: nats-stan
+    spec:
+      containers:
+        - name: nats-stan
+          image: nats-streaming:0.17.0
+          args: [
+            "-p",
+            "4222",
+            "-m",
+            "8222",
+            "-hbi",
+            "5s",
+            "-hbt",
+            "5s",
+            "-hbf",
+            "2",
+            "-SD",
+            "-cid",
+            "tickethund"
+          ]
+          ports:
+            - containerPort: 4222
+              name: client
+            - containerPort: 8222
+              name: monitoring
+          readinessProbe:
+            tcpSocket:
+              port: 4222
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8222
+            initialDelaySeconds: 10
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nats-stan-srv
+spec:
+  selector:
+    app: nats-stan
+  ports:
+    - name: client
+      protocol: TCP
+      port: 4222
+      targetPort: 4222
+    - name: monitoring
+      protocol: TCP
+      port: 8222
+      targetPort: 8222

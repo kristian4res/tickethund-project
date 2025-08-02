@@ -1,0 +1,40 @@
+import { requireAuth, BadRequestError, NotFoundError, UnauthorizedAccessError } from '@tickethund/common';
+import mongoose from 'mongoose';
+import express, { Request, Response } from 'express';
+import { Order, OrderStatus } from '../models/order';
+import { OrderCancelledPublisher } from '../events/publishers/order-cancelled-publisher';
+import { natsWrapper } from '../nats-wrapper';
+
+const router = express.Router();
+
+router.delete('/api/orders/:orderId', requireAuth,
+  async (req: Request, res: Response) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.orderId)) {
+      throw new BadRequestError('OrderId is not a valid ID');
+    }
+
+    const order = await Order.findById(req.params.orderId).populate('ticket');
+
+    if (!order) {
+      throw new NotFoundError();
+    }
+
+    if (order.userId !== req.currentUser!.id) {
+      throw new UnauthorizedAccessError();
+    }
+
+    order.status = OrderStatus.Cancelled;
+    await order.save();
+
+    new OrderCancelledPublisher(natsWrapper.client).publish({
+      id: order.id,
+      version: order.version,
+      ticket: {
+        id: order.ticket.id
+      }
+    });
+  
+    res.status(204).send(order);
+});
+
+export { router as deleteOrderRouter };
